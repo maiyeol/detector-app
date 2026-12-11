@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>แอปตรวจจับ</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;700&family=Sarabun:wght@400;600&display=swap">
+<style>
+/* VOICE everyday tool: one camera app every team turns into its own detector
+   IDEA a scanner viewfinder: corner brackets that lock on when the AI is sure
+   PICTURE the live camera filling the screen, brackets + the verdict sheet under it
+   COLOUR night camera UI #0f1115, white ink, lock-on lime #b6f22e, idle grey
+   TYPE Kanit for app name and verdict + Sarabun for text
+   LAYOUT one screen: top bar (app + team name), camera, verdict sheet; setup and share sheets slide over */
+:root{--bg:#0f1115;--ink:#f3f5f7;--mute:#9aa1ad;--lock:#b6f22e;--sheet:#181b21;--line:#2b2f38;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Sarabun,"Noto Sans Thai",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left))}
+h1{font-family:Kanit,sans-serif;font-weight:700;font-size:22px;margin:0;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.team{font-size:14px;color:var(--mute);margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{display:flex;gap:8px;flex:none}
+.icon-btn{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--sheet);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.icon-btn svg{width:22px;height:22px}
+.stage{position:relative;flex:1;min-height:0;display:grid;place-items:center;padding:0 16px}
+.view{position:relative;width:min(100%,calc(100svh - 270px),560px);aspect-ratio:1;border-radius:20px;overflow:hidden;background:#000}
+.view canvas{position:absolute;inset:0;width:100%;height:100%}
+.msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute)}
+.brk{position:absolute;inset:12%;pointer-events:none;transition:inset .25s}
+.brk i{position:absolute;width:22%;height:22%;border:5px solid rgba(255,255,255,.55);transition:border-color .2s}
+.brk i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0;border-top-left-radius:16px}
+.brk i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0;border-top-right-radius:16px}
+.brk i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0;border-bottom-left-radius:16px}
+.brk i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0;border-bottom-right-radius:16px}
+.found .brk{inset:8%}
+.found .brk i{border-color:var(--lock)}
+.scan{position:absolute;left:12%;right:12%;height:3px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);top:12%;animation:scan 2.2s ease-in-out infinite alternate}
+.found .scan,.idle .scan{display:none}
+@keyframes scan{to{top:88%}}
+.sheet{background:var(--sheet);border-top-left-radius:22px;border-top-right-radius:22px;padding:18px max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));margin-top:14px}
+.verdict{font-family:Kanit,sans-serif;font-weight:700;font-size:clamp(28px,8vw,40px);line-height:1.05;margin:0 0 10px;color:var(--mute);overflow-wrap:anywhere}
+.found .verdict{color:var(--lock)}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:15px}
+.bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar b{height:12px;border-radius:7px;background:var(--line);overflow:hidden;display:block}
+.bar b u{display:block;height:100%;background:var(--ink);transition:width .15s}
+.bar.top b u{background:var(--lock)}
+.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.over{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:5}
+.over.show{display:flex}
+.panel{background:var(--sheet);width:100%;max-width:560px;max-height:100%;overflow:auto;border-top-left-radius:22px;border-top-right-radius:22px;padding:22px max(20px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));display:grid;gap:12px}
+.panel h2{font-family:Kanit,sans-serif;margin:0;font-size:24px;line-height:1.15}
+.panel ol{margin:0;padding-left:1.3em;color:var(--mute);font-size:15px}
+.hint{color:var(--mute);font-size:14px;margin:0}
+label{display:grid;gap:6px;font-weight:600;font-size:15px}
+input{font:16px Sarabun,system-ui,sans-serif;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0c0e12;color:var(--ink);min-height:48px;width:100%}
+.go{font-family:Kanit,sans-serif;font-size:19px;font-weight:500;min-height:52px;border:0;border-radius:999px;background:var(--lock);color:#10130a;cursor:pointer;padding:0 20px}
+.go.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-size:17px}
+.go:disabled{opacity:.5}
+.err{color:#ff8a8a;font-size:15px;min-height:1.4em;margin:0}
+.qr{background:#fff;border-radius:14px;padding:14px;width:min(240px,70vw);justify-self:center}
+.qr svg{display:block;width:100%;height:auto}
+.link{font-size:14px;color:var(--mute);overflow-wrap:anywhere;margin:0;text-align:center}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--lock);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.scan{animation:none;display:none}.brk,.bar b u{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="appName">แอปตรวจจับ</h1><p class="team" id="teamName">สร้างด้วย Teachable Machine</p></div>
+  <div class="tools">
+    <button class="icon-btn" id="flip" type="button" aria-label="สลับกล้องหน้าหลัง"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg></button>
+    <button class="icon-btn" id="openShare" type="button" aria-label="แชร์แอปนี้"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button>
+    <button class="icon-btn" id="openSetup" type="button" aria-label="ตั้งค่าแอป"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+  </div>
+</header>
+
+<div class="stage idle" id="stage">
+  <div class="view">
+    <canvas id="cam" width="448" height="448"></canvas>
+    <div class="msg" id="msg">ตั้งค่าแอปเพื่อเริ่ม</div>
+    <div class="brk"><i></i><i></i><i></i><i></i></div>
+    <div class="scan"></div>
+  </div>
+</div>
+
+<div class="sheet" id="sheet">
+  <p class="verdict" id="verdict">ยังไม่ได้เริ่ม</p>
+  <div class="bars" id="bars"></div>
+</div>
+
+<div class="over" id="setup" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+  <form class="panel" id="form">
+    <h2 id="setupTitle">ตั้งค่าแอปของทีม</h2>
+    <ol>
+      <li>ใน Teachable Machine กด Export Model</li>
+      <li>กด Upload my model แล้วคัดลอกลิงก์ที่ได้</li>
+      <li>กรอกข้อมูลด้านล่าง</li>
+    </ol>
+    <label for="fName">ชื่อแอป<input id="fName" maxlength="40" autocomplete="off" placeholder="เช่น แอปแยกขยะ"></label>
+    <label for="fTeam">ชื่อทีม<input id="fTeam" maxlength="40" autocomplete="off" placeholder="เช่น ทีม 3"></label>
+    <label for="fUrl">ลิงก์โมเดล<input id="fUrl" inputmode="url" autocomplete="off" placeholder="https://teachablemachine.withgoogle.com/models/..../"></label>
+    <p class="hint">ตั้งชื่อคลาสที่ไม่มีวัตถุว่า "ไม่มีอะไร" แอปจะไม่นับคลาสนี้เป็นการเจอวัตถุ</p>
+    <p class="err" id="err"></p>
+    <button class="go" id="go" type="submit">เริ่มใช้แอป</button>
+  </form>
+</div>
+
+<div class="over" id="share" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+  <div class="panel">
+    <h2 id="shareTitle">แชร์แอปนี้</h2>
+    <p class="hint">ให้เพื่อนหรือกรรมการสแกน QR นี้ จะเปิดแอปของทีมพร้อมโมเดลทันที ไม่ต้องตั้งค่าเอง</p>
+    <div class="qr" id="qr"></div>
+    <p class="link" id="link"></p>
+    <div class="row"><button class="go" id="copy" type="button">คัดลอกลิงก์</button><button class="go ghost" id="closeShare" type="button">ปิด</button></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.7.4/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
+<script>
+{
+const THRESHOLD = 0.8; /* AI ต้องมั่นใจอย่างน้อย 80% จึงนับว่าเจอ */
+const NOTHING = /ไม่มี|ไม่ใช่|อื่น|ว่าง|nothing|background|none|empty|other/i;
+const TM = 'https://teachablemachine.withgoogle.com/models/';
+
+const $ = id => document.getElementById(id);
+const cam = $('cam'), ctx = cam.getContext('2d');
+const video = document.createElement('video');
+video.playsInline = true; video.muted = true;
+let model = null, facing = 'environment', stream = null, cfg = {n: '', t: '', u: ''};
+
+const save = c => { try { localStorage.setItem('detector-app', JSON.stringify(c)); } catch (e) {} };
+const saved = () => { try { return JSON.parse(localStorage.getItem('detector-app')) || null; } catch (e) { return null; } };
+function norm(u) { u = (u || '').trim().replace(/(model|metadata)\.json$/, ''); return u && !u.endsWith('/') ? u + '/' : u; }
+function fromHash() {
+  if (!location.hash.includes('m=')) return null;
+  const q = new URLSearchParams(location.hash.slice(1)), m = q.get('m') || '';
+  return {u: norm(/^https?:/.test(m) ? m : TM + m), n: q.get('n') || '', t: q.get('t') || ''};
+}
+function shareUrl() {
+  const m = cfg.u.startsWith(TM) ? cfg.u.slice(TM.length).replace(/\/$/, '') : cfg.u;
+  const q = new URLSearchParams({m, n: cfg.n, t: cfg.t});
+  return location.href.split('#')[0] + '#' + q.toString();
+}
+function label() {
+  $('appName').textContent = cfg.n || 'แอปตรวจจับ';
+  $('teamName').textContent = cfg.t || 'สร้างด้วย Teachable Machine';
+  document.title = cfg.n || 'แอปตรวจจับ';
+}
+
+async function startCam() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: facing, width: {ideal: 1280}, height: {ideal: 720}}, audio: false}); }
+  catch (e) { stream = await navigator.mediaDevices.getUserMedia({video: true, audio: false}); }
+  video.srcObject = stream; await video.play();
+  const s = stream.getVideoTracks()[0].getSettings();
+  if (s.facingMode) facing = s.facingMode;
+}
+function draw() {
+  if (video.videoWidth) {
+    const W = video.videoWidth, H = video.videoHeight, sz = Math.min(W, H);
+    ctx.save();
+    if (facing === 'user') { ctx.translate(cam.width, 0); ctx.scale(-1, 1); }
+    ctx.drawImage(video, (W - sz) / 2, (H - sz) / 2, sz, sz, 0, 0, cam.width, cam.height);
+    ctx.restore();
+  }
+  requestAnimationFrame(draw);
+}
+async function loop() {
+  for (;;) {
+    if (model && video.videoWidth) { try { show(await model.predict(cam)); } catch (e) {} }
+    await new Promise(r => setTimeout(r, 100));
+  }
+}
+function show(preds) {
+  const top = preds.reduce((a, b) => b.probability > a.probability ? b : a);
+  const sure = top.probability >= THRESHOLD;
+  const found = sure && !NOTHING.test(top.className);
+  $('stage').classList.toggle('found', found);
+  $('sheet').classList.toggle('found', found);
+  $('verdict').textContent = found ? `เจอ ${top.className} ${Math.round(top.probability * 100)}%`
+    : sure ? 'ไม่พบวัตถุ' : 'กำลังมองหา...';
+  const box = $('bars');
+  if (box.children.length !== preds.length) {
+    box.innerHTML = '';
+    preds.forEach(() => { const r = document.createElement('div'); r.className = 'bar'; r.innerHTML = '<span></span><b><u></u></b><span></span>'; box.appendChild(r); });
+  }
+  preds.forEach((p, i) => {
+    const r = box.children[i], v = Math.round(p.probability * 100);
+    r.classList.toggle('top', p === top && found);
+    r.children[0].textContent = p.className;
+    r.children[1].firstChild.style.width = v + '%';
+    r.children[2].textContent = v + '%';
+  });
+}
+async function start(c) {
+  $('err').textContent = ''; $('go').disabled = true; $('go').textContent = 'กำลังโหลด...';
+  try {
+    if (typeof tmImage === 'undefined') throw new Error('lib');
+    const m = await tmImage.load(c.u + 'model.json', c.u + 'metadata.json');
+    model = m; cfg = c; save(c); label();
+    $('setup').classList.remove('show');
+    $('bars').innerHTML = '';
+    $('msg').textContent = 'กำลังเปิดกล้อง...';
+    await startCam();
+    $('msg').textContent = '';
+    $('stage').classList.remove('idle');
+  } catch (e) {
+    fill(c); $('setup').classList.add('show');
+    $('err').textContent = e.message === 'lib' ? 'โหลดไลบรารี AI ไม่ได้ ตรวจอินเทอร์เน็ต'
+      : (e.name === 'NotAllowedError' || e.name === 'NotFoundError') ? 'เปิดกล้องไม่ได้ กดอนุญาตกล้อง แล้วลองใหม่'
+      : 'โหลดโมเดลไม่ได้ ตรวจลิงก์อีกครั้ง';
+  }
+  $('go').disabled = false; $('go').textContent = 'เริ่มใช้แอป';
+}
+function fill(c) { $('fName').value = c.n || ''; $('fTeam').value = c.t || ''; $('fUrl').value = c.u || ''; }
+
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const c = {n: $('fName').value.trim(), t: $('fTeam').value.trim(), u: norm($('fUrl').value)};
+  if (!c.u) { $('err').textContent = 'วางลิงก์โมเดลก่อน'; return; }
+  history.replaceState(null, '', location.href.split('#')[0]);
+  start(c);
+});
+$('openSetup').onclick = () => { fill(cfg); $('setup').classList.add('show'); $('fName').focus(); };
+$('openShare').onclick = () => {
+  if (!model) { $('openSetup').click(); return; }
+  const url = shareUrl();
+  $('link').textContent = url;
+  try { const q = qrcode(0, 'M'); q.addData(url); q.make(); $('qr').innerHTML = q.createSvgTag({cellSize: 6, margin: 2, scalable: true}); }
+  catch (e) { $('qr').textContent = 'สร้าง QR ไม่ได้ ใช้ลิงก์แทน'; }
+  $('copy').textContent = 'คัดลอกลิงก์';
+  $('share').classList.add('show');
+};
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('link').textContent); $('copy').textContent = 'คัดลอกแล้ว'; } catch (e) { $('copy').textContent = 'คัดลอกไม่ได้'; } };
+$('closeShare').onclick = () => $('share').classList.remove('show');
+for (const o of ['setup', 'share']) $(o).addEventListener('click', e => { if (e.target === $(o) && (o === 'share' || model)) $(o).classList.remove('show'); });
+$('flip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; if (model) { try { await startCam(); } catch (e) {} } };
+
+draw(); loop();
+const first = fromHash() || saved();
+if (first && first.u) { cfg = first; label(); start(first); } else { $('setup').classList.add('show'); }
+}
+</script>
+</body>
+</html>
